@@ -1,0 +1,6 @@
+*.mp4
+*.avi
+*.png
+.venv/
+.idea/
+*/__pycache__/

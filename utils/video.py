@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+
 def images_to_video(images, output_path="output.avi", fps=30):
     """
     Convert a list of PIL Images to an uncompressed AVI video.
@@ -18,7 +19,7 @@ def images_to_video(images, output_path="output.avi", fps=30):
     height, width = first_frame.shape[:2]
 
     # FourCC for uncompressed AVI (raw frames)
-    fourcc = cv2.VideoWriter_fourcc(*'I420')  # raw YUV420p, widely supported
+    fourcc = cv2.VideoWriter_fourcc(*"I420")  # raw YUV420p, widely supported
     # Alternative: 'DIB ' (RGB raw, very large files but truly uncompressed)
     out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
 

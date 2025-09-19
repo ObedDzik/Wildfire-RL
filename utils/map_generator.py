@@ -2,30 +2,31 @@
 Uses OSM to create a pixel map of an area.
 """
 
-
-import requests
-from shapely.geometry import Polygon, MultiPolygon, Point, LineString, box
-from shapely.ops import transform
-from pyproj import Transformer
-from PIL import Image, ImageDraw
 import numpy as np
+import requests
+from PIL import Image, ImageDraw
+from pyproj import Transformer
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
+from shapely.ops import transform
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 OUTPUT_SIZE = 256
 
 # Color map for classes
 COLORS = {
-    'water': (28, 107, 183, 255),
-    'human': (192, 192, 192, 255),
-    'plant': (34, 139, 34, 255),
-    'natural': (210, 180, 140, 255),
-    'background': (34, 139, 34, 255),  # green background
-    'fire': (255, 165, 0, 255),  # orange
-    'burnt': (0, 0, 0, 255)
+    "water": (28, 107, 183, 255),
+    "human": (192, 192, 192, 255),
+    "plant": (34, 139, 34, 255),
+    "natural": (210, 180, 140, 255),
+    "background": (34, 139, 34, 255),  # green background
+    "fire": (255, 165, 0, 255),  # orange
+    "burnt": (0, 0, 0, 255),
 }
+
 
 def meters_from_km(km):
     return km * 1000.0
+
 
 def make_square_bbox(lat, lon, width_km):
     transformer = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
@@ -36,6 +37,7 @@ def make_square_bbox(lat, lon, width_km):
     minlon, minlat = inv_transformer.transform(minx, miny)
     maxlon, maxlat = inv_transformer.transform(maxx, maxy)
     return (minlat, minlon, maxlat, maxlon), (minx, miny, maxx, maxy)
+
 
 def build_overpass_query(bbox_latlon):
     minlat, minlon, maxlat, maxlon = bbox_latlon
@@ -51,105 +53,120 @@ def build_overpass_query(bbox_latlon):
     out skel qt;
     """
 
+
 def fetch_osm_geojson(bbox_latlon):
     query = build_overpass_query(bbox_latlon)
-    resp = requests.post(OVERPASS_URL, data={'data': query}, timeout=300)
+    resp = requests.post(OVERPASS_URL, data={"data": query}, timeout=300)
     resp.raise_for_status()
     return resp.json()
 
+
 def element_to_shape(el):
-    tags = el.get('tags', {})
+    tags = el.get("tags", {})
     geom = None
-    if 'geometry' in el and el['geometry']:
-        coords = [(c['lon'], c['lat']) for c in el['geometry']]
+    if "geometry" in el and el["geometry"]:
+        coords = [(c["lon"], c["lat"]) for c in el["geometry"]]
         if len(coords) >= 3 and coords[0] == coords[-1]:
             try:
                 geom = Polygon(coords)
             except Exception:
                 geom = None
-        elif el['type'] == 'node' and len(coords) == 1:
+        elif el["type"] == "node" and len(coords) == 1:
             geom = Point(coords[0])
         else:
             try:
                 geom = LineString(coords)
             except Exception:
                 geom = None
-    return geom, tags, el.get('type')
+    return geom, tags, el.get("type")
+
 
 def classify_tags(tags, geom=None):
     if not tags or geom is None:
-        return 'plant'  # default
+        return "plant"  # default
 
-    if 'highway' in tags:
+    if "highway" in tags:
         return None
 
     # WATER
-    if tags.get('natural') == 'water' or tags.get('water') in ('lake', 'reservoir', 'pond'):
-        return 'water'
-    if tags.get('waterway') in ('river', 'riverbank'):
+    if tags.get("natural") == "water" or tags.get("water") in (
+        "lake",
+        "reservoir",
+        "pond",
+    ):
+        return "water"
+    if tags.get("waterway") in ("river", "riverbank"):
         try:
             if geom.is_valid:
-                if geom.geom_type == 'Polygon' and geom.bounds[2]-geom.bounds[0] > 0.001:
-                    return 'water'
-                elif geom.geom_type == 'LineString' and geom.length > 0.001:
-                    return 'water'
+                if (
+                    geom.geom_type == "Polygon"
+                    and geom.bounds[2] - geom.bounds[0] > 0.001
+                ):
+                    return "water"
+                elif geom.geom_type == "LineString" and geom.length > 0.001:
+                    return "water"
         except Exception:
             pass
-        return 'plant'  # small streams default
+        return "plant"  # small streams default
 
     # PLANT
-    if tags.get('landuse') in ('forest', 'orchard', 'vineyard', 'meadow', 'grass'):
-        return 'plant'
-    if tags.get('natural') in ('wood', 'scrub', 'heath', 'grassland'):
-        return 'plant'
-    if tags.get('landcover') in ('grass', 'trees', 'scrub'):
-        return 'plant'
-    if tags.get('wetland') in ('swamp', 'bog', 'marsh'):
-        return 'plant'
+    if tags.get("landuse") in ("forest", "orchard", "vineyard", "meadow", "grass"):
+        return "plant"
+    if tags.get("natural") in ("wood", "scrub", "heath", "grassland"):
+        return "plant"
+    if tags.get("landcover") in ("grass", "trees", "scrub"):
+        return "plant"
+    if tags.get("wetland") in ("swamp", "bog", "marsh"):
+        return "plant"
 
     # HUMAN
-    if tags.get('building') is not None:
-        return 'human'
+    if tags.get("building") is not None:
+        return "human"
 
     # NATURAL non-plant
-    if tags.get('natural') in ('bare_rock', 'scree', 'sand', 'glacier'):
+    if tags.get("natural") in ("bare_rock", "scree", "sand", "glacier"):
         if geom.is_valid and geom.area > 0.00001:
-            return 'natural'
+            return "natural"
         else:
-            return 'plant'
-    if tags.get('landcover') in ('bare_rock', 'sand'):
+            return "plant"
+    if tags.get("landcover") in ("bare_rock", "sand"):
         if geom.is_valid and geom.area > 0.00001:
-            return 'natural'
+            return "natural"
         else:
-            return 'plant'
+            return "plant"
 
-    return 'plant'  # default
+    return "plant"  # default
+
 
 def rasterize_to_class_array(shapes_by_class, merc_bbox, n=OUTPUT_SIZE):
     """
     Convert geometry into an n x n array of class strings, filling polygons fully.
     """
     minx, miny, maxx, maxy = merc_bbox
-    array = np.full((n, n), 'background', dtype=object)
+    array = np.full((n, n), "background", dtype=object)
 
     def to_pixels(x, y):
         px = int((x - minx) / (maxx - minx) * (n - 1))
         py = int((maxy - y) / (maxy - miny) * (n - 1))
         return px, py
 
-    for cls in ['natural', 'plant', 'water', 'human']:
+    for cls in ["natural", "plant", "water", "human"]:
         for geom in shapes_by_class[cls]:
             if geom.is_empty:
                 continue
 
             # Handle Polygon / MultiPolygon
-            polygons = [geom] if geom.geom_type == 'Polygon' else list(geom.geoms) if geom.geom_type == 'MultiPolygon' else []
+            polygons = (
+                [geom]
+                if geom.geom_type == "Polygon"
+                else list(geom.geoms) if geom.geom_type == "MultiPolygon" else []
+            )
 
             for poly in polygons:
                 # Convert exterior to pixel coordinates
                 poly_pixels = [to_pixels(x, y) for x, y in poly.exterior.coords]
                 # Create a mask image for filling
-                mask = Image.new('L', (n, n), 0)
+                mask = Image.new("L", (n, n), 0)
                 ImageDraw.Draw(mask).polygon(poly_pixels, fill=1)
                 mask_array = np.array(mask)
                 array[mask_array == 1] = cls
@@ -159,14 +176,14 @@ def rasterize_to_class_array(shapes_by_class, merc_bbox, n=OUTPUT_SIZE):
                     hole_pixels = [to_pixels(x, y) for x, y in interior.coords]
                     ImageDraw.Draw(mask).polygon(hole_pixels, fill=0)
                     mask_array = np.array(mask)
-                    array[mask_array == 0] = 'background'
+                    array[mask_array == 0] = "background"
 
             # Handle LineString as before
-            if geom.geom_type == 'LineString':
+            if geom.geom_type == "LineString":
                 for x, y in geom.coords:
                     px, py = to_pixels(x, y)
-                    px = np.clip(px, 0, n-1)
-                    py = np.clip(py, 0, n-1)
+                    px = np.clip(px, 0, n - 1)
+                    py = np.clip(py, 0, n - 1)
                     array[py, px] = cls
 
     return array
@@ -174,18 +191,23 @@ def rasterize_to_class_array(shapes_by_class, merc_bbox, n=OUTPUT_SIZE):
 
 def class_array_to_image(class_array):
     n = class_array.shape[0]
-    img = Image.new('RGBA', (n, n), COLORS['background'])
+    img = Image.new("RGBA", (n, n), COLORS["background"])
     for y in range(n):
         for x in range(n):
             cls = class_array[y, x]
-            color = COLORS.get(cls, COLORS['background'])
+            color = COLORS.get(cls, COLORS["background"])
             img.putpixel((x, y), color)
     return img
+
+def numerical_array_to_string_grid(num_array):
+    classes = {0: 'water', 1: 'plant', 2: 'human', 3: 'fire', 4: 'burnt'}
+    string_grid = np.vectorize(lambda x: classes[x])(num_array)
+    return string_grid
 
 def fetch_and_rasterize(lat, lon, width_km=50):
     bbox_latlon, merc_bbox = make_square_bbox(lat, lon, width_km)
     data = fetch_osm_geojson(bbox_latlon)
-    elements = data.get('elements', [])
+    elements = data.get("elements", [])
 
     shapes_by_class = {k: [] for k in COLORS.keys()}
 
@@ -207,7 +229,7 @@ def fetch_and_rasterize(lat, lon, width_km=50):
         geom = geom.intersection(bbox_poly)
         if geom.is_empty:
             continue
-        if geom.geom_type == 'MultiPolygon':
+        if geom.geom_type == "MultiPolygon":
             shapes_by_class[cls].extend(geom.geoms)
         else:
             shapes_by_class[cls].append(geom)
@@ -216,11 +238,12 @@ def fetch_and_rasterize(lat, lon, width_km=50):
     img = class_array_to_image(class_array)
     return class_array, img
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     lat = 46.532889
     lon = -81.024972
     width_km = 50
 
     class_array, img = fetch_and_rasterize(lat, lon, width_km)
-    img.save('osm_class_array.png')
+    img.save("osm_class_array.png")
     img.show()

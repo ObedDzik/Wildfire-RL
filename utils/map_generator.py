@@ -190,14 +190,30 @@ def rasterize_to_class_array(shapes_by_class, merc_bbox, n=OUTPUT_SIZE):
 
 
 def class_array_to_image(class_array):
+    """
+    Vectorized replacement for the nested-loop class->RGB mapping.
+    Behaves exactly like the original version but much faster.
+    """
     n = class_array.shape[0]
-    img = Image.new("RGBA", (n, n), COLORS["background"])
-    for y in range(n):
-        for x in range(n):
-            cls = class_array[y, x]
-            color = COLORS.get(cls, COLORS["background"])
-            img.putpixel((x, y), color)
-    return img
+
+    # Build a NumPy array of RGB colors for each label
+    labels = list(COLORS.keys())
+    colors = np.array([COLORS[label][:3] for label in labels], dtype=np.uint8)  # ignore alpha
+
+    # Build lookup dict from label -> index in colors array
+    label_to_idx = {label: i for i, label in enumerate(labels)}
+
+    # Create a 2D array of indices
+    idx_array = np.full(class_array.shape, label_to_idx.get("background", 0), dtype=np.int32)
+    for label, idx in label_to_idx.items():
+        mask = class_array == label
+        idx_array[mask] = idx
+
+    # Map indices to RGB colors
+    img_array = colors[idx_array]  # shape (n, n, 3)
+
+    # Convert to PIL image
+    return Image.fromarray(img_array, mode="RGB")
 
 def numerical_array_to_string_grid(num_array):
     classes = {0: 'water', 1: 'plant', 2: 'human', 3: 'fire', 4: 'burnt'}

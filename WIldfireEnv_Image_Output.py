@@ -112,6 +112,8 @@ class WildfireEnv(gym.Env):
         x = int(action[0] * (self.original_map.shape[0]-1))
         y = int(action[1] * (self.original_map.shape[1]-1))
 
+        # print(f"xy: {x,y}")
+
         # put out fires where the model specified
         frame = self.state.copy()
         num_fires_extinguished = 0

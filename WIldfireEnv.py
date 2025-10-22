@@ -128,13 +128,17 @@ class WildfireEnv(gym.Env):
         # print(f"Structure Count {structure_count}")
 
         # compute reward
-        reward = (
-            num_fires_extinguished
+        # reward = (
+        #     num_fires_extinguished
+        # )
+
+        reward = 0.001 * (
+                forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment
         )
 
-        # save frame for video/gui (optional)
-        if self.save_frames:
-            self.frames.append(frame)
+        # # save frame for video/gui (optional)
+        # if self.save_frames:
+        #     self.frames.append(frame)
 
         # run the fire spreading simulation for a set number of frames, before the next action
         self.run_simulation(num_frames=self.num_ticks_per_action)

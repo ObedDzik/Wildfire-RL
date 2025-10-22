@@ -55,6 +55,8 @@ class WildfireEnv(gym.Env):
         self.step_count = 0
         self.episode_length = episode_length
 
+        self.cumulative_reward = 0
+
         self.fire_out_step_count=0
 
     def reset(self, seed=None, options=None):
@@ -63,6 +65,9 @@ class WildfireEnv(gym.Env):
         self.state = self.original_map.copy()
         # print(f"Output_shape {class_array_to_image(self.state)}")
         self.fire_out_step_count=0
+        self.frames = []
+        self.cumulative_reward=0
+        self.run_simulation(num_frames=100)
         return np.array(class_array_to_image(self.state)), {}
 
     def run_simulation(self, num_frames):
@@ -132,15 +137,15 @@ class WildfireEnv(gym.Env):
         # print(f"Structure Count {structure_count}")
 
         # compute reward
-        reward = 0.001*(
-            forest_count*self.forest_reward+structure_count*self.structure_reward-fire_count*self.fire_punishment
-        )
+        # reward = 0.001*(
+        #     forest_count*self.forest_reward+structure_count*self.structure_reward-fire_count*self.fire_punishment
+        # )
 
-        # reward = 0.001*num_fires_extinguished
+
 
         # # save frame for video/gui (optional)
-        # if self.save_frames:
-        #     self.frames.append(frame)
+        if self.save_frames:
+            self.frames.append(frame)
 
         # run the fire spreading simulation for a set number of frames, before the next action
         self.run_simulation(num_frames=self.num_ticks_per_action)
@@ -154,7 +159,20 @@ class WildfireEnv(gym.Env):
         self.step_count = self.step_count + 1
 
         if done:
+            reward = 0.001*(
+                forest_count*self.forest_reward+structure_count*self.structure_reward-fire_count*self.fire_punishment
+            )
+        else:
+            reward = 0
+
+        # reward = 0.001*num_fires_extinguished
+        self.cumulative_reward = self.cumulative_reward + reward
+
+        if done:
             print(f"Episode (landed on fire/total) {self.fire_out_step_count}/{self.step_count} = {self.fire_out_step_count/self.step_count}")
+            print(f"Episode reward: {self.cumulative_reward}")
+
+
 
         return np.array(class_array_to_image(self.state)), reward, done, False, {}
 

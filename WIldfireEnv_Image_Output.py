@@ -141,11 +141,11 @@ class WildfireEnv(gym.Env):
         # print(f"Structure Count {structure_count}")
 
         # compute reward
-        reward = 0.001*(
-            forest_count*self.forest_reward+structure_count*self.structure_reward-fire_count*self.fire_punishment
-        )
+        # reward = 0.001*(
+        #     forest_count*self.forest_reward+structure_count*self.structure_reward-fire_count*self.fire_punishment
+        # )
 
-        # reward = 0.001*num_fires_extinguished
+        reward = 0.001*num_fires_extinguished
         self.cumulative_reward = self.cumulative_reward + reward
 
         # # save frame for video/gui (optional)
@@ -163,9 +163,9 @@ class WildfireEnv(gym.Env):
 
         self.step_count = self.step_count + 1
 
+        info = {}
         if done:
-            print(f"Episode (landed on fire/total) {self.fire_out_step_count}/{self.step_count} = {self.fire_out_step_count/self.step_count}")
-            print(f"Episode reward: {self.cumulative_reward}")
+            print(f"Env reward={self.cumulative_reward}")
         return np.array(class_array_to_image(self.state)), reward, done, False, {}
 
 

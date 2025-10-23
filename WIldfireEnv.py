@@ -132,7 +132,7 @@ class WildfireEnv(gym.Env):
         #     num_fires_extinguished
         # )
 
-        reward = 0.001 * (
+        reward = 1 * (
                 forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment
         )
 

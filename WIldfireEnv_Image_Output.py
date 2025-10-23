@@ -3,6 +3,7 @@ import numpy as np
 from gymnasium import spaces
 from scipy.signal import convolve2d
 from utils.map_generator import class_array_to_image
+import torch
 
 LABELS = {"water": 0, "forest": 1, "structure": 2, "fire": 3, "burnt": 4}
 
@@ -109,6 +110,7 @@ class WildfireEnv(gym.Env):
 
     def step(self, action):
         # RL model has provided (x,y) as floats in the range [0,1], need to scale and clip.
+
         x = int(action[0] * (self.original_map.shape[0]-1))
         y = int(action[1] * (self.original_map.shape[1]-1))
 

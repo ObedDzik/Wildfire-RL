@@ -69,47 +69,75 @@ class WildfireEnv(gym.Env):
         super().reset(seed=seed)
         self.state = self.original_map.copy()
         self.fire_out_step_count = 0
-        self.run_simulation(num_frames=100)
+        # self.run_simulation(num_frames=100)
         return self.state, {}
 
     def run_simulation(self, num_frames):
+        new_map = self.state.copy()
 
-        total_new_fires = 0  # track across frames
+        x_dimension, y_dimension = self.state.shape
+        total_pixels = x_dimension * y_dimension
 
-        x_dimension = self.state.shape[0]
-        y_dimension = self.state.shape[1]
+        offsets = np.array([
+            [-1, -1], [-1, 0], [-1, 1],
+            [0, -1], [0, 1],
+            [1, -1], [1, 0], [1, 1]
+        ])
+        n_offsets = len(offsets)
+
+        # --- Preallocate random numbers for all frames ---
+        # Each entry per frame
+        n_spont_all = np.random.binomial(total_pixels, self.p_spontaneous_combustion, size=num_frames)
+        n_bout_all = np.random.binomial(total_pixels, self.p_burn_out, size=num_frames)
+        n_spread_all = np.random.binomial(total_pixels, self.p_spread, size=(num_frames, n_offsets))
+
+        # Find max number of samples for array sizing
+        max_spont = n_spont_all.max()
+        max_bout = n_bout_all.max()
+        max_spread = n_spread_all.max()
+
+        # Preallocate coordinate arrays
+        spont_xs = np.random.randint(0, x_dimension, size=(num_frames, max_spont))
+        spont_ys = np.random.randint(0, y_dimension, size=(num_frames, max_spont))
+
+        bout_xs = np.random.randint(0, x_dimension, size=(num_frames, max_bout))
+        bout_ys = np.random.randint(0, y_dimension, size=(num_frames, max_bout))
+
+        spread_xs = np.random.randint(0, x_dimension, size=(num_frames, n_offsets, max_spread))
+        spread_ys = np.random.randint(0, y_dimension, size=(num_frames, n_offsets, max_spread))
+        # ------------------------------------------------
 
         total_new_fires = 0
 
-        kernel = np.array([[1,1,1],
-                   [1,0,1],
-                   [1,1,1]])
+        for frame_idx in range(num_frames):
+            # --- Spontaneous combustion ---
+            n_spont = n_spont_all[frame_idx]
+            xs = spont_xs[frame_idx, :n_spont]
+            ys = spont_ys[frame_idx, :n_spont]
+            mask = self.state[xs, ys] == LABELS["forest"]
+            new_map[xs[mask], ys[mask]] = LABELS["fire"]
 
-        for _ in range(num_frames):
+            # --- Spread ---
+            for j, (dx, dy) in enumerate(offsets):
+                n_spread = n_spread_all[frame_idx, j]
+                xs = spread_xs[frame_idx, j, :n_spread]
+                ys = spread_ys[frame_idx, j, :n_spread]
+                nx = np.clip(xs + dx, 0, x_dimension - 1)
+                ny = np.clip(ys + dy, 0, y_dimension - 1)
+                mask = (self.state[xs, ys] == LABELS["fire"]) & (
+                    (self.state[nx, ny] == LABELS["forest"]) |
+                    (self.state[nx, ny] == LABELS["structure"])
+                )
+                new_map[nx[mask], ny[mask]] = LABELS["fire"]
 
-            # spontaneous combustion (same as above)
-            n_spont = math.ceil(self.p_spontaneous_combustion * x_dimension * y_dimension)
-            xs = np.random.randint(0, x_dimension, size=n_spont)
-            ys = np.random.randint(0, y_dimension, size=n_spont)
-            mask = self.state[xs, ys] == 1
-            self.state[xs[mask], ys[mask]] = 3
+            # --- Burn out ---
+            n_bout = n_bout_all[frame_idx]
+            xs = bout_xs[frame_idx, :n_bout]
+            ys = bout_ys[frame_idx, :n_bout]
+            mask = self.state[xs, ys] == LABELS["fire"]
+            new_map[xs[mask], ys[mask]] = LABELS["burnt"]
 
-            # spread
-            n_spread = math.ceil(self.p_spread * x_dimension * y_dimension)
-            xs = np.random.randint(0, x_dimension, size=n_spread)
-            ys = np.random.randint(0, y_dimension, size=n_spread)
-            mask = (self.state[xs, ys] == 1) | (self.state[xs, ys] == 2)
-            self.state[xs[mask], ys[mask]] = 3
-
-            # burn out
-            n_bout= math.ceil(self.p_spontaneous_combustion * x_dimension * y_dimension)
-            xs = np.random.randint(0, x_dimension, size=n_bout)
-            ys = np.random.randint(0, y_dimension, size=n_bout)
-            mask = self.state[xs, ys] == 3
-            self.state[xs[mask], ys[mask]] = 4
-
-
-
+        self.state = new_map
         return total_new_fires
 
     def step(self, action):

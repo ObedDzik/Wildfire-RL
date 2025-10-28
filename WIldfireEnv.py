@@ -19,7 +19,11 @@ class WildfireEnv(gym.Env):
         fire_punishment=10,
         forest_reward=1,
         structure_reward=5,
+        fire_out_reward = 1,
         episode_length=10000,
+        fire_punishment_end = 0,
+        structure_reward_end=0,
+        forest_reward_end=0
     ):
 
         # can observe the map of given shape with 5 possible pixel values
@@ -47,6 +51,12 @@ class WildfireEnv(gym.Env):
         self.fire_punishment = fire_punishment
         self.forest_reward = forest_reward
         self.structure_reward = structure_reward
+        self.fire_out_reward = fire_out_reward
+
+        self.fire_punishment_end = fire_punishment_end
+        self.forest_reward_end = forest_reward_end
+        self.structure_reward_end = structure_reward_end
+
 
         self.step_count = 0
         self.episode_length = episode_length
@@ -58,44 +68,49 @@ class WildfireEnv(gym.Env):
         super().reset(seed=seed)
         self.state = self.original_map.copy()
         self.fire_out_step_count = 0
+        self.run_simulation(num_frames=100)
         return self.state, {}
 
     def run_simulation(self, num_frames):
         kernel = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]])
 
+        total_new_fires = 0  # track across frames
+
         for i in range(num_frames):
-            new_map = self.state.copy()
+            old_map = self.state.copy()
+            new_map = old_map.copy()
 
             # 1️⃣ Spontaneous combustion (plants only)
             plant_mask = new_map == 1
-            new_map[
-                plant_mask
-                & (np.random.rand(*new_map.shape) < self.p_spontaneous_combustion)
-            ] = 3  # fire
+            spontaneous_mask = (
+                plant_mask & (np.random.rand(*new_map.shape) < self.p_spontaneous_combustion)
+            )
+            new_map[spontaneous_mask] = 3  # fire
 
             # 2️⃣ Fire spreading
-            fire_mask = (new_map == 3).astype(int)
+            fire_mask = (old_map == 3).astype(int)
             neighbor_fire_count = convolve2d(
                 fire_mask, kernel, mode="same", boundary="fill", fillvalue=0
             )
 
-            # Probability that a cell catches fire from neighbors
             spread_prob = 1 - (1 - self.p_spread) ** neighbor_fire_count
             spread_random = np.random.rand(*new_map.shape)
 
-            # Only plants or humans can catch fire
-            spread_cells = ((new_map == 1) | (new_map == 2)) & (
-                spread_random < spread_prob
-            )
-            new_map[spread_cells] = 3
+            spread_mask = ((new_map == 1) | (new_map == 2)) & (spread_random < spread_prob)
+            new_map[spread_mask] = 3
+
+            # 🔥 Count new fires (cells that became fire now but weren’t before)
+            new_fires = (old_map != 3) & (new_map == 3)
+            num_new_fires = np.sum(new_fires)
+            total_new_fires += num_new_fires
 
             # 3️⃣ Burn out fires
             fire_cells = new_map == 3
-            new_map[fire_cells & (np.random.rand(*new_map.shape) < self.p_burn_out)] = (
-                4  # burnt
-            )
+            new_map[fire_cells & (np.random.rand(*new_map.shape) < self.p_burn_out)] = 4
 
             self.state = new_map
+
+        return total_new_fires
 
     def step(self, action):
         # RL model has provided (x,y) as floats in the range [0,1], need to scale and clip.
@@ -132,27 +147,36 @@ class WildfireEnv(gym.Env):
         #     num_fires_extinguished
         # )
 
-        reward = 1 * (
-                forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment
-        )
-
+       
         # # save frame for video/gui (optional)
-        # if self.save_frames:
-        #     self.frames.append(frame)
+        if self.save_frames:
+            self.frames.append(frame)
 
         # run the fire spreading simulation for a set number of frames, before the next action
-        self.run_simulation(num_frames=self.num_ticks_per_action)
+        new_fires = self.run_simulation(num_frames=self.num_ticks_per_action)
+
+        # reward = 1 * (
+        #         forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment + self.fire_out_reward*num_fires_extinguished
+        # )
+
+        if did_extinguish_fire==0:
+            reward = -1
+        else:
+            reward=0
 
 
-        if self.step_count >= self.episode_length - 1 or structure_count<100:
+        if self.step_count >= self.episode_length - 1 or fire_count<1:
             done = True
         else:
             done = False
 
         self.step_count = self.step_count + 1
 
-        if done:
-            print(f"Episode (landed on fire/total) {self.fire_out_step_count}/{self.step_count}")
+        # if done:
+        #     print(f"Episode (landed on fire/total) {self.fire_out_step_count}/{self.step_count}")
+        #     reward = (
+        #         forest_count * self.forest_reward_end + structure_count * self.structure_reward_end - fire_count * self.fire_punishment_end
+        # )
 
         return self.state, reward, done, False, {}
 

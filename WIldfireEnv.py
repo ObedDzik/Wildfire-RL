@@ -68,7 +68,7 @@ class WildfireEnv(gym.Env):
         super().reset(seed=seed)
         self.state = self.original_map.copy()
         self.fire_out_step_count = 0
-        self.run_simulation(num_frames=100)
+        # self.run_simulation(num_frames=100)
         return self.state, {}
 
     def run_simulation(self, num_frames):

@@ -1,8 +1,8 @@
 import math
 import gymnasium as gym
 import numpy as np
+from utils.map_generator import class_array_to_image
 from gymnasium import spaces
-import scipy.signal
 
 LABELS = {"water": 0, "forest": 1, "structure": 2, "fire": 3, "burnt": 4}
 
@@ -27,9 +27,13 @@ class WildfireEnv(gym.Env):
         forest_reward_end=0
     ):
 
+
         # can observe the map of given shape with 5 possible pixel values
         self.observation_space = spaces.Box(
-            low=0, high=5, shape=(map.shape[0], map.shape[1]), dtype=np.int32
+            low=0,
+            high=255,
+            shape=(map.shape[0], map.shape[1], 3),
+            dtype=np.uint8
         )
 
         # can act by providing an [x,y] tuple within these dimensions
@@ -69,8 +73,8 @@ class WildfireEnv(gym.Env):
         super().reset(seed=seed)
         self.state = self.original_map.copy()
         self.fire_out_step_count = 0
-        # self.run_simulation(num_frames=100)
-        return self.state, {}
+        self.run_simulation(num_frames=100)
+        return np.array(class_array_to_image(self.state)), {}
 
     def run_simulation(self, num_frames):
         new_map = self.state.copy()
@@ -193,8 +197,13 @@ class WildfireEnv(gym.Env):
             reward=0
 
 
-        if self.step_count >= self.episode_length - 1 or fire_count<1:
+        if self.step_count >= self.episode_length - 1:
             done = True
+        
+        elif fire_count<1:
+            # reward = 100
+            done=True
+    
         else:
             done = False
 
@@ -206,7 +215,7 @@ class WildfireEnv(gym.Env):
         #         forest_count * self.forest_reward_end + structure_count * self.structure_reward_end - fire_count * self.fire_punishment_end
         # )
 
-        return self.state, reward, done, False, {}
+        return np.array(class_array_to_image(self.state)), reward, done, False, {}
 
 
 def iterate_within_circular_radius(matrix, x, y, r):

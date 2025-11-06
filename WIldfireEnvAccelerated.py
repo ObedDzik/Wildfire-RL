@@ -11,8 +11,10 @@ class WildfireEnv(gym.Env):
     def __init__(
         self,
         map,
+        output_type = "image",
         num_ticks_per_action=10,
         water_radius=5,
+        start_frames = 100,
         p_spontanious_combustion=0.000001,
         p_spread=0.01,
         p_burn_out=0.003,
@@ -26,6 +28,47 @@ class WildfireEnv(gym.Env):
         structure_reward_end=0,
         forest_reward_end=0
     ):
+        
+        """
+        Initialize the wildfire environment.
+
+        Parameters
+        ----------
+        map : np.ndarray | str
+            Initial map array.
+        output_type : {"image", "array"}
+            Type of observation returned each step. Match this to the input type of the RL NN.
+        num_ticks_per_action : int
+            How many internal sim ticks run per agent action.
+        water_radius : int
+            Radius of water drop effect around chosen coordinates.
+        start_frames : int
+            Number of frames to run the simulation before the agent can take the first action.
+        p_spontanious_combustion : float
+            Per pixel probability each tick that an unburnt forest ignites.
+        p_spread : float
+            Per tick probability that nearby burning pixels ignite neighbors.
+        p_burn_out : float
+            Per tick probability that 'fire' becomes 'burnt' (and will no longer spread).
+        save_frames : bool
+            If True, store each frame for video.
+        fire_punishment : float
+            Per step penalty for number of current fires.
+        forest_reward : float
+            Reward per timestep for each existing healthy forest pixel.
+        structure_reward : float
+            Reward for structure pixels that remain unburnt.
+        fire_out_reward : float
+            Reward given when a fire cell is put out by the agent.
+        episode_length : int
+            Maximum steps in an episode.
+        fire_punishment_end : float
+            Penalty for number of fires at episode end.
+        structure_reward_end : float
+            Reward for structures at episode end.
+        forest_reward_end : float
+            Reward for forests at episode end.
+        """
 
 
         # can observe the map of given shape with 5 possible pixel values
@@ -44,6 +87,8 @@ class WildfireEnv(gym.Env):
 
         # set the current state to the map
         self.state = map.copy()
+        
+        self.start_frames = start_frames
 
         self.num_ticks_per_action = num_ticks_per_action
         self.water_radius = water_radius
@@ -61,20 +106,43 @@ class WildfireEnv(gym.Env):
         self.fire_punishment_end = fire_punishment_end
         self.forest_reward_end = forest_reward_end
         self.structure_reward_end = structure_reward_end
-
+        
+        self.output_type = output_type
 
         self.step_count = 0
         self.episode_length = episode_length
 
         self.fire_out_step_count = 0
 
+        self._start_random_fire_on_map()
+
+    def _process_state(self, state):
+        """
+        Helper to handle state postprocessing, converts it to the format that the RL wants to see.
+        """
+
+        if self.output_type == "image":
+            return np.array(class_array_to_image(state))
+        elif self.output_type == "array":
+            return state
+        
+    def _start_random_fire_on_map(self):
+        f = False
+        while not f:
+            x = np.random.randint(self.state.shape[0])
+            y = np.random.randint(self.state.shape[1])
+            if self.state[x][y] == LABELS["forest"]:
+                self.state[x][y] = LABELS["fire"]
+                f = True 
+    
     def reset(self, seed=None, options=None):
         self.step_count = 0
         super().reset(seed=seed)
         self.state = self.original_map.copy()
+        self._start_random_fire_on_map()
         self.fire_out_step_count = 0
-        self.run_simulation(num_frames=100)
-        return np.array(class_array_to_image(self.state)), {}
+        self.run_simulation(num_frames=self.start_frames)
+        return self._process_state(self.state), {}
 
     def run_simulation(self, num_frames):
         new_map = self.state.copy()
@@ -187,22 +255,18 @@ class WildfireEnv(gym.Env):
         # run the fire spreading simulation for a set number of frames, before the next action
         new_fires = self.run_simulation(num_frames=self.num_ticks_per_action)
 
-        # reward = 1 * (
-        #         forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment + self.fire_out_reward*num_fires_extinguished
-        # )
-
-        if did_extinguish_fire==0:
-            reward = -1
-        else:
-            reward=0
+        reward = 1 * (
+                forest_count * self.forest_reward + structure_count * self.structure_reward - fire_count * self.fire_punishment + self.fire_out_reward*num_fires_extinguished
+        )
 
 
         if self.step_count >= self.episode_length - 1:
             done = True
         
-        elif fire_count<1:
-            # reward = 100
-            done=True
+        # I use this if we want to reward it for putting out all fire although you can try different options.
+        # elif fire_count<1:
+        #     # reward = 100
+        #     done=True
     
         else:
             done = False
@@ -215,7 +279,7 @@ class WildfireEnv(gym.Env):
         #         forest_count * self.forest_reward_end + structure_count * self.structure_reward_end - fire_count * self.fire_punishment_end
         # )
 
-        return np.array(class_array_to_image(self.state)), reward, done, False, {}
+        return self._process_state(self.state), reward, done, False, {}
 
 
 def iterate_within_circular_radius(matrix, x, y, r):

@@ -1,3 +1,4 @@
+
 """
 Uses OSM to create a pixel map of an area.
 """
@@ -18,11 +19,11 @@ COLORS = {
     "human": (192, 192, 192, 255),
     "plant": (34, 139, 34, 255),
     "natural": (210, 180, 140, 255),
-    "background": (34, 139, 34, 255),  # green background
-    "fire": (255, 165, 0, 255),  # orange
+    "background": (34, 139, 34, 255),
+    "fire": (255, 165, 0, 255),
     "burnt": (0, 0, 0, 255),
+    "action": (255, 0, 255, 255),    
 }
-
 
 def meters_from_km(km):
     return km * 1000.0
@@ -216,9 +217,30 @@ def class_array_to_image(class_array):
     return Image.fromarray(img_array, mode="RGB")
 
 def numerical_array_to_string_grid(num_array):
-    classes = {0: 'water', 1: 'plant', 2: 'human', 3: 'fire', 4: 'burnt'}
+    classes = {0: 'water', 1: 'plant', 2: 'human', 3: 'fire', 4: 'burnt', 5:'action'}
     string_grid = np.vectorize(lambda x: classes[x])(num_array)
     return string_grid
+
+
+def numerical_array_to_grayscale(num_array, max_val=10):
+    """
+    Convert a numerical array to a grayscale image assuming values in [0, max_val].
+    
+    Args:
+        num_array (np.ndarray): 2D numerical array.
+        max_val (float): Maximum value in the array (default=10).
+        
+    Returns:
+        PIL.Image.Image: Grayscale image.
+    """
+    # Clip values to [0, max_val] just in case
+    num_array = np.clip(num_array, 0, max_val)
+    
+    # Normalize to [0, 255]
+    gray_array = (num_array / max_val * 255).astype(np.uint8)
+    
+    # Convert to PIL grayscale image
+    return Image.fromarray(gray_array, mode="L")
 
 def fetch_and_rasterize(lat, lon, width_km=50):
     bbox_latlon, merc_bbox = make_square_bbox(lat, lon, width_km)
@@ -262,4 +284,3 @@ if __name__ == "__main__":
 
     class_array, img = fetch_and_rasterize(lat, lon, width_km)
     img.save("osm_class_array.png")
-    img.show()

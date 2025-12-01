@@ -361,7 +361,7 @@ def train(args):
             if "final_info" in infos:
                 for info in infos["final_info"]:
                     if info and "episode" in info:
-                        print(f"global_step={global_step}, episodic_return={info['episode']['r']:.2f}, episodic_length={info['episode']['l']}")
+                        print(f"global_step={global_step}, episodic_return={info['episode']['r']}, episodic_length={info['episode']['l']}")
                         if args.track:
                             wandb.log({
                                 "charts/episodic_return": info["episode"]["r"],

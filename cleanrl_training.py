@@ -223,6 +223,8 @@ def make_env(args, seed, idx, record_video=False):
             num_ticks_per_action=10,
             water_radius=args.water_radius,
             episode_length=args.episode_length,
+            p_spread=0.01,  # Increased from 0.01 - fires spread more
+            p_burn_out=0.0005, 
             fire_punishment=0.1,
             forest_reward=0.01,
             structure_reward=0.05,
@@ -456,7 +458,6 @@ def train(args):
         var_y = np.var(y_true)
         explained_var = np.nan if var_y == 0 else 1 - np.var(y_true - y_pred) / var_y
 
-        # Log training metrics
         if args.track:
             wandb.log({
                 "charts/learning_rate": optimizer.param_groups[0]["lr"],
@@ -472,19 +473,16 @@ def train(args):
 
         print(f"Iteration {iteration}/{args.num_iterations}, SPS: {int(global_step / (time.time() - start_time))}")
 
-        # Save video periodically
         if args.save_videos and iteration % args.video_freq == 0:
             video_path = f"videos/{run_name}_iter{iteration}"
             gif_path = save_episode_video(video_env, agent, device, video_path)
             
             if gif_path and args.track:
-                # Log to WandB
                 wandb.log({
                     "videos/agent_behavior": wandb.Video(gif_path, fps=3, format="gif"),
                     "videos/iteration": iteration,
                 }, step=global_step)
 
-    # Save model
     model_path = f"models/{run_name}.pth"
     os.makedirs("models", exist_ok=True)
     torch.save(agent.state_dict(), model_path)
@@ -500,9 +498,9 @@ def train(args):
 if __name__ == "__main__":
     args = Args(
     save_videos=True,      # Enable video saving
-    video_freq=50,         # Save every 50 iterations
+    video_freq=100,         # Save every 50 iterations
     episode_length=500,
-    total_timesteps=100_000,
+    total_timesteps=10_000_000,
     use_real_maps=False    # Max steps per episode
 )
     train(args)

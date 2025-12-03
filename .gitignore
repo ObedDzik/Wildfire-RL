@@ -8,3 +8,4 @@ logs/
 wandb/
 models/
 *__pycache__/
+videos/
